@@ -13,7 +13,10 @@ FHEM-Modul zur Anbindung von Mammotion Rasenmähern (Luba, Yuka u.a.) über die 
 - ⏱️ Aktivität nachgehalten: `last_mowing`, `idle_hours`, `work_state_since` und
   ein Klartext-Hinweis `idle_alert`, sobald der Mäher länger als
   `idleAlertHours` (Standard 48 h) nicht gemäht hat – etwa weil er nach Regen
-  in `pausiert` stehen geblieben ist
+  in `pausiert` stehen geblieben ist. Ab v1.13.0 nur noch, wenn ein Auftrag
+  offen ist (`pausiert`, `ladepause` oder `mow_percent` zwischen 0 und 100);
+  steht er einfach `bereit`, weil nichts ansteht, bleibt der Hinweis leer.
+  `attr <name> idleAlertMode immer` stellt das alte Verhalten wieder her
 - 🛡️ Watchdog: hängende Python-Prozesse werden automatisch beendet
 - 🔎 Gespeicherte Einstellungen der Aufgaben lesen (ab v1.10.0, nur lesend):
   `get <name> tasks` legt je Aufgabe zusätzlich `task_N_collect_freq`

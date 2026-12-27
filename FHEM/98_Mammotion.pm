@@ -24,7 +24,7 @@ use Symbol 'gensym';
 my $moduleName   = "Mammotion";
 my $helperScript = "/opt/fhem/FHEM/mammotion_helper.py";
 my $pythonBin    = "/usr/bin/python3.13";
-my $MODULE_VERSION = "1.12.0";
+my $MODULE_VERSION = "1.13.0";
 
 my %sets = (
     "update"       => "noArg",
@@ -64,6 +64,7 @@ sub Mammotion_Initialize {
                       . "app_version "
                       . "legacy_login:0,1 "
                       . "idleAlertHours "
+                      . "idleAlertMode:unfertig,immer "
                       . "pauseAlertMinutes "
                       . $readingFnAttributes;
     $hash->{MODULE_VERSION} = $MODULE_VERSION;
@@ -995,8 +996,19 @@ sub Mammotion_ProcessStatus {
     my $idle_h = ($now - time_str2num($last_mow)) / 3600;
     $idle_h = 0 if ($idle_h < 0);
     my $limit = AttrVal($name, "idleAlertHours", 48);
+    # v1.13.0: Hinweis nur, wenn ein Auftrag OFFEN ist. Im Winter steht der
+    # Maeher wochenlang "bereit" in der Station, weil nichts ansteht - der
+    # Hinweis "seit 12 Tagen nicht gemaeht (bereit)" war dann nur Laerm
+    # (27.12.2026). Offen heisst: er steht pausiert (19) oder in der Ladepause
+    # (39), oder der Fortschritt des Auftrags liegt zwischen 0 und 100 %.
+    # Genau das ist der Fall, fuer den der Hinweis gebaut wurde (nach Regen
+    # tagelang "pausiert"). attr idleAlertMode immer = altes Verhalten.
+    my $mode = AttrVal($name, "idleAlertMode", "unfertig");
+    my $pct  = defined($data->{mow_percent}) ? $data->{mow_percent} : ReadingsVal($name, "mow_percent", 0);
+    $pct = 0 if (!defined($pct) || $pct !~ /^\d+(?:\.\d+)?$/);
+    my $offen = ($work_state == 19 || $work_state == 39 || ($pct > 0 && $pct < 100)) ? 1 : 0;
     my $alert = "";
-    if (!$mowing && $limit > 0 && $idle_h >= $limit) {
+    if (!$mowing && $limit > 0 && $idle_h >= $limit && ($mode eq "immer" || $offen)) {
         $alert = sprintf("seit %s nicht gem\xc3\xa4ht (%s)",
                          Mammotion_Dauer($now - time_str2num($last_mow)), $work_text);
     }
@@ -1308,6 +1320,14 @@ sub Mammotion_WatchdogReset {
       <code>0</code> = aus). Gedacht fuer den Fall, dass der Maeher nach Regen
       in <code>pausiert</code> stehen bleibt und tagelang nichts tut - ohne
       Fehler, mit vollem Akku.</li>
+    <li><code>idleAlertMode unfertig|immer</code> (ab 1.13.0) - Wann
+      <code>idle_alert</code> gefuellt wird. <code>unfertig</code> (Standard):
+      nur, wenn ein Auftrag offen ist - der Maeher steht <code>pausiert</code>
+      oder in der <code>ladepause</code>, oder <code>mow_percent</code> liegt
+      zwischen 0 und 100. Steht er einfach <code>bereit</code>, weil nichts
+      ansteht (Winter, Aufgaben aus), kommt kein Hinweis. <code>immer</code>:
+      wie bis 1.12.0, allein nach der Zeit seit dem letzten Maehen.
+      <code>idle_hours</code> zaehlt in beiden Faellen weiter.</li>
   </ul><br>
 
   <b>Readings zur Aktivitaet</b> (ab 1.8.0, je Status-Abfrage neu):<br>
@@ -1321,7 +1341,8 @@ sub Mammotion_WatchdogReset {
       (z. B. FHEMVIZ: <code>attr &lt;name&gt; vizAlert idle_hours&gt;=48</code>)</li>
     <li><code>idle_alert</code> - Klartext wie <code>seit 3 Tagen nicht gem&auml;ht
       (pausiert)</code>, sobald <code>idle_hours</code> die Schwelle
-      <code>idleAlertHours</code> erreicht; sonst leer. Als Ausloeser fuer ein
+      <code>idleAlertHours</code> erreicht und (ab 1.13.0) ein Auftrag offen
+      ist, siehe <code>idleAlertMode</code>; sonst leer. Als Ausloeser fuer ein
       Notify: <code>define n_maeher notify &lt;name&gt;:idle_alert:.+ ...</code></li>
   </ul>
   Hinweis: das Polling-Intervall bestimmt, wie fein Maehen erkannt wird - mit
