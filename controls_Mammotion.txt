@@ -1,2 +1,2 @@
-UPD 2026-11-15_16:46:27 54867 FHEM/98_Mammotion.pm
-UPD 2026-11-15_16:46:27 43443 FHEM/mammotion_helper.py
+UPD 2026-12-27_09:06:22 56477 FHEM/98_Mammotion.pm
+UPD 2026-12-27_09:06:22 43443 FHEM/mammotion_helper.py
