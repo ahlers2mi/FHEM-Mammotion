@@ -44,9 +44,10 @@ sub neu {
 }
 # Ein Status-Poll: work_state-Code wie vom Helper (13 maeht, 19 pausiert, 11 bereit)
 sub poll {
-    my ($code, $bat) = @_;
+    my ($code, $bat, $pct) = @_;
     Mammotion_ProcessStatus($defs{$name},
-        { work_state => $code, battery => $bat // 100, charge_state => 1 }, FmtDateTime($NOW));
+        { work_state => $code, battery => $bat // 100, charge_state => 1,
+          (defined($pct) ? (mow_percent => $pct) : ()) }, FmtDateTime($NOW));
 }
 sub rd { return ReadingsVal($name, $_[0], "(fehlt)"); }
 sub std { $NOW += $_[0] * 3600; }
@@ -117,6 +118,34 @@ neu(); $NOW = 1_756_800_000;
 $defs{$name}{READINGS}{last_mowing} = { VAL => FmtDateTime($NOW - 5 * 86400), TIME => "x" };
 poll(19);
 like(rd("idle_alert"), qr/^seit 5 Tagen/, "gespeichertes last_mowing wird uebernommen, nicht ueberschrieben");
+
+print "# 7b. Nur bei offenem Auftrag (v1.13.0): 'bereit' ohne Auftrag meldet nichts\n";
+# Der Fall vom 27.12.2026: seit dem 15.12. nicht gemaeht, Zustand "bereit",
+# Fortschritt 0 % - im Winter steht nichts an, der Hinweis war nur Laerm.
+neu(); $NOW = 1_756_800_000;
+poll(13, 90, 100); std(1); poll(11, 100, 0); std(12 * 24); poll(11, 100, 0);
+is(rd("idle_alert"), "", "12 Tage 'bereit' bei 0 %: kein Hinweis");
+like(rd("idle_hours"), qr/^28[89]\.\d$/, "idle_hours zaehlt trotzdem weiter");
+$attr{$name}{idleAlertMode} = "immer";
+poll(11, 100, 0);
+like(rd("idle_alert"), qr/^seit 12 Tagen nicht gem.{1,2}ht \(bereit\)$/, "idleAlertMode immer: wie bis 1.12.0");
+delete $attr{$name}{idleAlertMode};
+poll(11, 100, 0);
+is(rd("idle_alert"), "", "ohne Attribut wieder still");
+poll(11, 100, 40);
+like(rd("idle_alert"), qr/\(bereit\)$/, "'bereit', aber Auftrag bei 40 % stehen geblieben: Hinweis");
+poll(11, 100, 100);
+is(rd("idle_alert"), "", "Auftrag bei 100 %: fertig, kein Hinweis");
+poll(39, 60, 0);
+like(rd("idle_alert"), qr/\(ladepause\)$/, "Ladepause mitten im Auftrag: Hinweis");
+poll(15, 100, 0);
+is(rd("idle_alert"), "", "'laedt' ohne Auftrag: kein Hinweis");
+# ohne mow_percent vom Helper zaehlt das gespeicherte Reading
+neu(); $NOW = 1_756_800_000;
+$defs{$name}{READINGS}{last_mowing} = { VAL => FmtDateTime($NOW - 5 * 86400), TIME => "x" };
+$defs{$name}{READINGS}{mow_percent} = { VAL => "35", TIME => "x" };
+poll(11);
+like(rd("idle_alert"), qr/^seit 5 Tagen/, "kein mow_percent im Poll: gespeicherte 35 % gelten als offen");
 
 print "# 8. Dauer-Format\n";
 is(Mammotion_Dauer(35 * 60),    "35 min",  "Minuten");
